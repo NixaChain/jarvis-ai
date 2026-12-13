@@ -1,1 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>J.A.R.V.I.S. // Stark Industries OS</title>
+  <style>
+    :root {
+      --cyan: #00f3ff;
+      --bg: #030811;
+      --panel: rgba(6, 20, 40, 0.85);
+    }
+    * { box-sizing: border-box; font-family: 'Courier New', Courier, monospace; }
+    body {
+      margin: 0; background: var(--bg); color: var(--cyan);
+      display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+    }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 20px; border-bottom: 1px solid var(--cyan);
+      background: rgba(0, 243, 255, 0.05);
+    }
+    .arc-reactor {
+      width: 36px; height: 36px; border-radius: 50%;
+      border: 3px solid var(--cyan); box-shadow: 0 0 15px var(--cyan), inset 0 0 10px var(--cyan);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.08); opacity: 0.7; }
+    }
+    button {
+      background: transparent; color: var(--cyan); border: 1px solid var(--cyan);
+      padding: 8px 14px; border-radius: 4px; cursor: pointer; font-weight: bold;
+    }
+    button:hover, button.active { background: var(--cyan); color: var(--bg); }
+    .toolbar {
+      display: flex; gap: 8px; padding: 10px 20px; flex-wrap: wrap;
+      border-bottom: 1px solid rgba(0, 243, 255, 0.3);
+    }
+    #chat-box {
+      flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .msg {
+      max-width: 85%; padding: 12px 16px; border-radius: 8px; line-height: 1.5; white-space: pre-wrap;
+    }
+    .jarvis {
+      align-self: flex-start; background: var(--panel); border-left: 3px solid var(--cyan);
+    }
+    .user {
+      align-self: flex-end; background: rgba(0, 102, 255, 0.25); border-right: 3px solid #fff; color: #fff;
+    }
+    .input-area {
+      display: flex; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--cyan);
+      background: var(--panel);
+    }
+    input[type="text"], input[type="password"] {
+      flex: 1; background: #000; border: 1px solid var(--cyan); color: #fff;
+      padding: 10px; border-radius: 4px; font-size: 16px;
+    }
+    #settings-modal, #workout-modal {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+      justify-content: center; align-items: center; padding: 20px; z-index: 10;
+    }
+    .modal-card {
+      background: #061428; border: 1px solid var(--cyan); padding: 20px;
+      border-radius: 8px; width: 100%; max-width: 450px; display: flex; flex-direction: column; gap: 12px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div style="display:flex; align-items:center; gap:12px;">
+    <div class="arc-reactor" id="reactor"></div>
+    <div>
+      <strong>J.A.R.V.I.S. // MARK VII</strong><br/>
+      <small id="status">SYSTEMS ONLINE</small>
+    </div>
+  </div>
+  <div style="display:flex; gap:8px;">
+    <button id="voice-toggle" class="active" onclick="toggleVoice()">VOICE: ON</button>
+    <button onclick="openModal('settings-modal')">API KEY</button>
+  </div>
+</header>
+
+<div class="toolbar">
+  <button onclick="openModal('workout-modal')">BUILD WORKOUT</button>
+  <button onclick="quickPrompt('Analyze this step-by-step and solve the complex problem I am about to give you. Ask me what the problem is.')">SOLVE COMPLEX PROBLEM</button>
+  <button onclick="quickPrompt('Give me a quick status briefing: the current date, a productivity tip, and a science fact.')">DAILY BRIEFING</button>
+  <button onclick="clearChat()">CLEAR</button>
+</div>
+
+<div id="chat-box">
+  <div class="msg jarvis">Good day. J.A.R.V.I.S. online and ready. Tap "API KEY" in the top right to connect my neural core, or select a protocol above.</div>
+</div>
+
+<div class="input-area">
+  <button id="mic-btn" onclick="startListening()">MIC</button>
+  <input type="text" id="user-input" placeholder="Speak or type command..." onkeypress="if(event.key==='Enter') sendMessage()" />
+  <button onclick="sendMessage()">SEND</button>
+</div>
+
+<div id="settings-modal">
+  <div class="modal-card">
+    <h3>NEURAL CORE CONFIGURATION</h3>
+    <small>Your key is saved ONLY on your device's browser.</small>
+    <label>Provider:</label>
+    <select id="provider" style="padding:8px; background:#000; color:#00f3ff; border:1px solid #00f3ff;">
+      <option value="groq">Groq (Free Tier - Fast)</option>
+      <option value="openrouter">OpenRouter (Free Models)</option>
+    </select>
+    <input type="password" id="api-key-input" placeholder="Paste API Key here..." />
+    <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <button onclick="closeModal('settings-modal')">CANCEL</button>
+      <button onclick="saveSettings()">SAVE CORE</button>
+    </div>
+  </div>
+</div>
+
+<div id="workout-modal">
+  <div class="modal-card">
+    <h3>PHYSICAL TRAINING PROTOCOL</h3>
+    <input type="text" id="w-goal" placeholder="Goal (e.g., build stamina, get stronger)" />
+    <input type="text" id="w-equip" placeholder="Equipment (e.g., none, dumbbells, pull-up bar)" />
+    <input type="text" id="w-time" placeholder="Time & Level (e.g., 20 mins, beginner, age 13)" />
+    <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <button onclick="closeModal('workout-modal')">CANCEL</button>
+      <button onclick="generateWorkout()">GENERATE PLAN</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  let voiceEnabled = true;
+  let chatHistory = [
+    {
+      role: "system",
+      content: "You are J.A.R.V.I.S., Tony Stark's intelligent, polite, slightly witty AI assistant. Address the user respectfully (e.g., 'Sir' or 'Boss'). You excel at breaking down complex math, science, and coding problems step-by-step, and creating safe, age-appropriate fitness routines tailored to the user's exact equipment and goals. Keep answers structured, sharp, and practical."
+    }
+  ];
+
+  window.onload = () => {
+    const savedKey = localStorage.getItem('jarvis_key');
+    const savedProvider = localStorage.getItem('jarvis_provider');
+    if (savedKey) document.getElementById('api-key-input').value = savedKey;
+    if (savedProvider) document.getElementById('provider').value = savedProvider;
+  };
+
+  function openModal(id) { document.getElementById(id).style.display = 'flex'; }
+  function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+  function saveSettings() {
+    localStorage.setItem('jarvis_key', document.getElementById('api-key-input').value.trim());
+    localStorage.setItem('jarvis_provider', document.getElementById('provider').value);
+    closeModal('settings-modal');
+    addMessage("Neural core updated and stored locally in browser memory, Boss.", "jarvis");
+  }
+
+  function toggleVoice() {
+    voiceEnabled = !voiceEnabled;
+    const btn = document.getElementById('voice-toggle');
+    btn.textContent = voiceEnabled ? "VOICE: ON" : "VOICE: OFF";
+    btn.classList.toggle('active', voiceEnabled);
+    if (!voiceEnabled) window.speechSynthesis.cancel();
+  }
+
+  function speak(text) {
+    if (!voiceEnabled || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const cleanText = text.replace(/[*#_`]/g, '');
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    utterance.rate = 1.05;
+    utterance.pitch = 0.95;
+    window.speechSynthesis.speak(utterance);
+  }
+
+  function addMessage(text, sender) {
+    const box = document.getElementById('chat-box');
+    const div = document.createElement('div');
+    div.className = `msg ${sender}`;
+    div.textContent = text;
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+    if (sender === 'jarvis') speak(text);
+  }
+
+  function clearChat() {
+    document.getElementById('chat-box').innerHTML = '';
+    chatHistory = [chatHistory[0]];
+    addMessage("Memory banks cleared. Ready for new directives.", "jarvis");
+  }
+
+  function quickPrompt(text) {
+    document.getElementById('user-input').value = text;
+    sendMessage();
+  }
+
+  function generateWorkout() {
+    const goal = document.getElementById('w-goal').value || "general fitness";
+    const equip = document.getElementById('w-equip').value || "bodyweight only";
+    const time = document.getElementById('w-time').value || "20 minutes";
+    closeModal('workout-modal');
+    quickPrompt(`Design a safe, structured workout routine for me. Goal: ${goal}. Equipment available: ${equip}. Time & details: ${time}. Include warm-up, sets/reps, and proper form tips.`);
+  }
+
+  function startListening() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      alert("Voice input requires Safari or Chrome with microphone permissions enabled.");
+      return;
+    }
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'en-US';
+    document.getElementById('status').textContent = "LISTENING...";
+    recognition.onresult = (event) => {
+      document.getElementById('user-input').value = event.results[0][0].transcript;
+      document.getElementById('status').textContent = "PROCESSING...";
+      sendMessage();
+    };
+    recognition.onerror = () => { document.getElementById('status').textContent = "SYSTEMS ONLINE"; };
+    recognition.start();
+  }
+
+  async function sendMessage() {
+    const input = document.getElementById('user-input');
+    const text = input.value.trim();
+    if (!text) return;
+
+    const apiKey = localStorage.getItem('jarvis_key');
+    const provider = localStorage.getItem('jarvis_provider') || 'groq';
+
+    addMessage(text, 'user');
+    input.value = '';
+
+    if (!apiKey) {
+      addMessage("Access denied: Please tap 'API KEY' in the top right and enter your free API key first.", "jarvis");
+      return;
+    }
+
+    chatHistory.push({ role: "user", content: text });
+    document.getElementById('status').textContent = "COMPUTING...";
+
+    const endpoint = provider === 'groq'
+? 'groq.com'
+: 'openrouter.ai';
+const model = provider === 'groq'
+? 'llama-3.3-70b-versatile'
+: 'meta-llama/llama-3.3-70b-instruct:free';
+try {
+const response = await fetch(endpoint, {
+method: 'POST',
+headers: {
+'Content-Type': 'application/json',
+'Authorization': Bearer ${apiKey}
+},
+body: JSON.stringify({
+model: model,
+messages: chatHistory
+})
+});
+const data = await response.json();
+if (data.error) throw new Error(data.error.message);
+const reply = data.choices[0].message.content;
+chatHistory.push({ role: "assistant", content: reply });
+addMessage(reply, 'jarvis');
+} catch (err) {
+addMessage(System Malfunction: ${err.message}. Check your API key or model availability in settings., 'jarvis');
+} finally {
+document.getElementById('status').textContent = "SYSTEMS ONLINE";
+}
+}
 
