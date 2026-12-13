@@ -87,7 +87,7 @@
 <div class="toolbar">
   <button onclick="openModal('workout-modal')">BUILD WORKOUT</button>
   <button onclick="quickPrompt('Analyze this step-by-step and solve the complex problem I am about to give you. Ask me what the problem is.')">SOLVE COMPLEX PROBLEM</button>
-  <button onclick="quickPrompt('Give me a quick status briefing: the current date, a productivity tip, and a science fact.')">DAILY BRIEFING</button>
+  <button onclick="quickPrompt('Give me a quick status briefing: a productivity tip, a workout recovery tip, and a science fact.')">DAILY BRIEFING</button>
   <button onclick="clearChat()">CLEAR</button>
 </div>
 
@@ -107,8 +107,8 @@
     <small>Your key is saved ONLY on your device's browser.</small>
     <label>Provider:</label>
     <select id="provider" style="padding:8px; background:#000; color:#00f3ff; border:1px solid #00f3ff;">
-      <option value="groq">Groq (Free Tier - Fast)</option>
       <option value="openrouter">OpenRouter (Free Models)</option>
+      <option value="groq">Groq (Free Tier - Fast)</option>
     </select>
     <input type="password" id="api-key-input" placeholder="Paste API Key here..." />
     <div style="display:flex; gap:8px; justify-content:flex-end;">
@@ -133,12 +133,11 @@
 
 <script>
   let voiceEnabled = true;
-  let chatHistory = [
-    {
-      role: "system",
-      content: "You are J.A.R.V.I.S., Tony Stark's intelligent, polite, slightly witty AI assistant. Address the user respectfully (e.g., 'Sir' or 'Boss'). You excel at breaking down complex math, science, and coding problems step-by-step, and creating safe, age-appropriate fitness routines tailored to the user's exact equipment and goals. Keep answers structured, sharp, and practical."
-    }
-  ];
+  const systemPrompt = {
+    role: "system",
+    content: "You are J.A.R.V.I.S., Tony Stark's intelligent, polite, slightly witty AI assistant. Address the user respectfully (e.g., 'Sir' or 'Boss'). You excel at breaking down complex math, science, and coding problems step-by-step, and creating safe, age-appropriate fitness routines tailored to the user's exact equipment and goals. Keep answers structured, sharp, and practical."
+  };
+  let chatHistory = Array.of(systemPrompt);
 
   window.onload = () => {
     const savedKey = localStorage.getItem('jarvis_key');
@@ -151,10 +150,15 @@
   function closeModal(id) { document.getElementById(id).style.display = 'none'; }
 
   function saveSettings() {
-    localStorage.setItem('jarvis_key', document.getElementById('api-key-input').value.trim());
-    localStorage.setItem('jarvis_provider', document.getElementById('provider').value);
+    const keyVal = document.getElementById('api-key-input').value.trim();
+    let provVal = document.getElementById('provider').value;
+    if (keyVal.startsWith('gsk_')) provVal = 'groq';
+    if (keyVal.startsWith('sk-or-')) provVal = 'openrouter';
+    document.getElementById('provider').value = provVal;
+    localStorage.setItem('jarvis_key', keyVal);
+    localStorage.setItem('jarvis_provider', provVal);
     closeModal('settings-modal');
-    addMessage("Neural core updated and stored locally in browser memory, Boss.", "jarvis");
+    addMessage("Neural core updated (" + provVal.toUpperCase() + ") and stored locally in browser memory, Boss.", "jarvis");
   }
 
   function toggleVoice() {
@@ -178,7 +182,7 @@
   function addMessage(text, sender) {
     const box = document.getElementById('chat-box');
     const div = document.createElement('div');
-    div.className = `msg ${sender}`;
+    div.className = "msg " + sender;
     div.textContent = text;
     box.appendChild(div);
     box.scrollTop = box.scrollHeight;
@@ -187,7 +191,7 @@
 
   function clearChat() {
     document.getElementById('chat-box').innerHTML = '';
-    chatHistory = [chatHistory[0]];
+    chatHistory = Array.of(systemPrompt);
     addMessage("Memory banks cleared. Ready for new directives.", "jarvis");
   }
 
@@ -201,7 +205,7 @@
     const equip = document.getElementById('w-equip').value || "bodyweight only";
     const time = document.getElementById('w-time').value || "20 minutes";
     closeModal('workout-modal');
-    quickPrompt(`Design a safe, structured workout routine for me. Goal: ${goal}. Equipment available: ${equip}. Time & details: ${time}. Include warm-up, sets/reps, and proper form tips.`);
+    quickPrompt("Design a safe, structured workout routine for me. Goal: " + goal + ". Equipment available: " + equip + ". Time & details: " + time + ". Include warm-up, sets/reps, and proper form tips.");
   }
 
   function startListening() {
@@ -214,7 +218,9 @@
     recognition.lang = 'en-US';
     document.getElementById('status').textContent = "LISTENING...";
     recognition.onresult = (event) => {
-      document.getElementById('user-input').value = event.results[0][0].transcript;
+      const firstResult = event.results.item(0);
+      const bestAlt = firstResult.item(0);
+      document.getElementById('user-input').value = bestAlt.transcript;
       document.getElementById('status').textContent = "PROCESSING...";
       sendMessage();
     };
@@ -228,53 +234,42 @@
     if (!text) return;
 
     const apiKey = localStorage.getItem('jarvis_key');
-    const provider = localStorage.getItem('jarvis_provider') || 'groq';
-
-    addMessage(text, 'user');
-    input.value = '';
-
-    if (!apiKey) {
-      addMessage("Access denied: Please tap 'API KEY' in the top right and enter your free API key first.", "jarvis");
-      return;
-    }
-
-    chatHistory.push({ role: "user", content: text });
-    document.getElementById('status').textContent = "COMPUTING...";
-     const endpoint = provider === 'groq'
-      ? 'https://groq.com'
-      : 'https://openrouter.ai/api/v1/chat/completions';
-
-    const model = provider === 'groq'
-      ? 'llama-3.3-70b-versatile'
-      : 'openrouter/free';
-
-    try {
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + apiKey
-        },
-        body: JSON.stringify({
-          model: model,
-          messages: chatHistory
-        })
-      });
-
-      const data = await response.json();
-      if (data.error) throw new Error(data.error.message);
-
-      const reply = data.choices[0].message.content;
-      chatHistory.push({ role: 'assistant', content: reply });
-      addMessage(reply, 'jarvis');
-    } catch (err) {
-      addMessage('System Malfunction: ' + err.message, 'jarvis');
-    } finally {
-      document.getElementById('status').textContent = 'SYSTEMS ONLINE';
-    }
-  }
-</script>
-</body>
-</html>
-
-    
+const provider = localStorage.getItem('jarvis_provider') || 'openrouter';
+addMessage(text, 'user');
+input.value = '';
+if (!apiKey) {
+addMessage("Access denied: Please tap 'API KEY' in the top right and enter your free API key first.", "jarvis");
+return;
+}
+chatHistory.push({ role: "user", content: text });
+document.getElementById('status').textContent = "COMPUTING...";
+const groqUrl = "https://" + "api.groq" + ".com/openai/v1/chat/completions";
+const openRouterUrl = "https://" + "openrouter" + ".ai/api/v1/chat/completions";
+const endpoint = provider === 'groq' ? groqUrl : openRouterUrl;
+const model = provider === 'groq'
+? 'llama-3.3-70b-versatile'
+: 'openrouter/free';
+try {
+const response = await fetch(endpoint, {
+method: 'POST',
+headers: {
+'Content-Type': 'application/json',
+'Authorization': 'Bearer ' + apiKey
+},
+body: JSON.stringify({
+model: model,
+messages: chatHistory
+})
+});
+const data = await response.json();
+if (data.error) throw new Error(data.error.message);
+const firstChoice = data.choices.at(0);
+const reply = firstChoice.message.content;
+chatHistory.push({ role: "assistant", content: reply });
+addMessage(reply, 'jarvis');
+} catch (err) {
+addMessage("System Malfunction: " + err.message, 'jarvis');
+} finally {
+document.getElementById('status').textContent = "SYSTEMS ONLINE";
+}
+}
